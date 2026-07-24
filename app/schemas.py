@@ -63,7 +63,6 @@ class TaskResponse(BaseModel):
     description: str
     status: StatusEnum
     deadline: datetime
-    assignees_id: list[int]
     project_id: int
 
     class Config:

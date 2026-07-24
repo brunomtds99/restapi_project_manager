@@ -3,8 +3,8 @@ import os
 
 from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy.orm import Session
-from app.schemas import UserCreate, UserResponse, LoginRequest, TokenResponse, ProjectResponse, ProjectCreate, ProjectListResponse
-from app.models import User, UserType, Project, StatusEnum
+from app.schemas import UserCreate, UserResponse, LoginRequest, TokenResponse, ProjectResponse, ProjectCreate, ProjectListResponse, TaskCreate, TaskResponse
+from app.models import User, UserType, Project, StatusEnum, Task
 from app.database import get_db
 import bcrypt
 import jwt
@@ -106,3 +106,27 @@ def read_all_projects(user: User = Depends(get_current_user), db: Session = Depe
         "assigned_projects": assigned_projects,
         "all_projects": all_projects,
     }
+
+@app.post('/projects/{project_id}/tasks',response_model=TaskResponse)
+def create_task(project_id: int, task: TaskCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == project_id).first()
+
+    if not project:
+        raise HTTPException(status_code=404, detail="o id do projeto não existe, verifique e tente novamente")
+    else:
+        if user != project.owner:
+            raise HTTPException(status_code=403, detail="Você não tem permissão para criar tasks nesse projeto")
+        else:
+            assignees = db.query(User).filter(User.id.in_(task.assignees_id)).all()
+
+            all_in_project = all(assignee in project.team for assignee in assignees)
+
+            if not all_in_project:
+                raise HTTPException(status_code=400, detail='Algum usuário não pertence à equipe do projeto')
+            else:
+                new_task = Task(**task.model_dump(exclude={'assignees_id'}), status = StatusEnum.ONGOING, project_id = project_id)
+                new_task.assignees = assignees
+                db.add(new_task)
+                db.commit()
+                db.refresh(new_task)
+                return new_task
