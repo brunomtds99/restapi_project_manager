@@ -50,6 +50,12 @@ class ProjectCreate(BaseModel):
     deadline: datetime
     team_ids: list[int]
 
+class ProjectUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    deadline: Optional[datetime] = None
+
+
 class ProjectResponse(BaseModel):
     id: int
     owner_id: int

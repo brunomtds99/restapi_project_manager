@@ -3,7 +3,19 @@ import os
 
 from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy.orm import Session
-from app.schemas import UserCreate, UserResponse, LoginRequest, TokenResponse, ProjectResponse, ProjectCreate, ProjectListResponse, TaskCreate, TaskResponse, UserUpdate
+from app.schemas import (
+    UserCreate,
+    UserResponse, 
+    LoginRequest, 
+    TokenResponse, 
+    ProjectResponse, 
+    ProjectCreate, 
+    ProjectListResponse, 
+    TaskCreate, 
+    TaskResponse, 
+    UserUpdate, 
+    ProjectUpdate,
+)
 from app.models import User, UserType, Project, StatusEnum, Task
 from app.database import get_db
 import bcrypt
@@ -70,7 +82,6 @@ def login(user: LoginRequest, db: Session = Depends(get_db)):
         else:
             raise HTTPException(status_code=401, detail='Credenciais Inválidas')
 
-
 @app.post('/users', response_model=UserResponse)
 def create_user(user: UserCreate, db: Session = Depends(get_db)):
     new_user = User(**user.model_dump(), profile_type = UserType.COMMON)
@@ -101,17 +112,15 @@ def show_user(user_id: int, user: User = Depends(get_current_user), db: Session 
 def edit_user(user_id:int, updates: UserUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if user.profile_type != UserType.ADMIN and user.id != user_id:
         raise HTTPException(status_code=403, detail="Você não tem permissão para alterar este usuário")
-    else:
-        find_user = db.query(User).filter(User.id == user_id).first()
-        if not find_user:
-            raise HTTPException(status_code=404, detail="Usuário não encontrado")
-        else:
-            update_dict = updates.model_dump(exclude_unset=True)
-            for field, value in update_dict.items():
-                setattr(find_user, field, value)
-            db.commit()
-            db.refresh(find_user)
-            return find_user
+    find_user = db.query(User).filter(User.id == user_id).first()
+    if not find_user:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    update_dict = updates.model_dump(exclude_unset=True)
+    for field, value in update_dict.items():
+        setattr(find_user, field, value)
+    db.commit()
+    db.refresh(find_user)
+    return find_user
 
 @app.delete('/users/{user_id}', status_code=204)
 def delete_user(user_id:int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -157,6 +166,21 @@ def read_all_projects(user: User = Depends(get_current_user), db: Session = Depe
         "assigned_projects": assigned_projects,
         "all_projects": all_projects,
     }
+
+@app.put('/projects/{project_id}', response_model=ProjectResponse)
+def edit_project(project_id: int, updates: ProjectUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail='Projeto não encontrado. Verifique o id')
+    if project.owner != user:
+        raise HTTPException(status_code=403, detail='Apenas o dono do projeto pode fazer alterações')
+    update_dict = updates.model_dump(exclude_unset=True)
+    for field, value in update_dict.items():
+        setattr(project, field, value)
+    db.commit()
+    db.refresh(project)
+    return project
+
 
 @app.post('/projects/{project_id}/tasks',response_model=TaskResponse)
 def create_task(project_id: int, task: TaskCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
