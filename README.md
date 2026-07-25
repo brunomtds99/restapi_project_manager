@@ -7,10 +7,12 @@ Este projeto foi construído como parte de um processo de transição de carreir
 ## Funcionalidades implementadas
 
 - **Usuários**
-  - Cadastro de usuários (`POST /users`)
+  - CRUD completo: criação, listagem, busca por id, atualização parcial e remoção
   - Login com geração de token JWT (`POST /login`)
   - Consulta do próprio perfil autenticado (`GET /me`)
   - Senhas armazenadas com hash via `bcrypt` (nunca em texto puro)
+  - Regras de permissão: um usuário só edita/remove o próprio perfil (exceto `admin`, que pode gerenciar qualquer um)
+  - Remoção bloqueada se o usuário for dono de algum projeto (evita órfãos no banco)
 
 - **Autenticação e autorização**
   - Autenticação via JWT (`Bearer Token`)
@@ -23,12 +25,21 @@ Este projeto foi construído como parte de um processo de transição de carreir
     - `admin`: visualiza todos os projetos do sistema
     - `common`: visualiza projetos próprios e projetos em que participa como membro da equipe
 
+- **Tarefas**
+  - Criação de tarefas vinculadas a um projeto (`POST /projects/{project_id}/tasks`)
+  - Apenas o dono do projeto pode criar tarefas nele
+  - Responsáveis pela tarefa precisam pertencer à equipe do projeto (validado no servidor)
+
 ## Em desenvolvimento
 
-- CRUD completo de tarefas (`Task`), vinculadas a um projeto
-- Atualização e remoção de projetos e usuários
-- Atribuição de responsáveis por tarefa
-- Regras de permissão mais granulares (ex: apenas o dono do projeto pode editá-lo; membros da equipe podem atualizar o status de tarefas)
+- Atualização e remoção de projetos e tarefas (`PUT`/`DELETE`)
+- Endpoint dedicado para gerenciar a equipe de um projeto (adicionar/remover membros)
+- Listagem e atualização de tarefas
+- Regras de permissão mais granulares dentro de um projeto (ex: papéis como owner/admin/common por projeto)
+
+## Ideias futuras
+
+- Sistema de conexões entre usuários (buscar e convidar pessoas para projetos, em um modelo mais próximo de rede social)
 
 ## Stack técnica
 
@@ -87,14 +98,19 @@ requirements.txt
 
 ## Endpoints principais
 
-| Método | Rota        | Descrição                                              | Autenticação |
-|--------|-------------|----------------------------------------------------------|:---:|
-| POST   | `/users`    | Cria um novo usuário                                     | Não |
-| POST   | `/login`    | Autentica o usuário e retorna um token JWT                | Não |
-| GET    | `/me`       | Retorna os dados do usuário autenticado                   | Sim |
-| POST   | `/projects` | Cria um novo projeto (o usuário autenticado vira o dono)  | Sim |
-| GET    | `/projects` | Lista projetos conforme o papel do usuário autenticado     | Sim |
+| Método | Rota                          | Descrição                                                 | Autenticação |
+|--------|--------------------------------|-------------------------------------------------------------|:---:|
+| POST   | `/users`                       | Cria um novo usuário                                        | Não |
+| GET    | `/users`                       | Lista todos os usuários                                     | Sim |
+| GET    | `/users/{user_id}`             | Busca um usuário específico                                 | Sim |
+| PUT    | `/users/{user_id}`             | Atualiza dados do usuário (parcial)                          | Sim |
+| DELETE | `/users/{user_id}`             | Remove um usuário (bloqueado se for dono de projetos)         | Sim |
+| POST   | `/login`                       | Autentica o usuário e retorna um token JWT                   | Não |
+| GET    | `/me`                          | Retorna os dados do usuário autenticado                      | Sim |
+| POST   | `/projects`                    | Cria um novo projeto (o usuário autenticado vira o dono)     | Sim |
+| GET    | `/projects`                    | Lista projetos conforme o papel do usuário autenticado        | Sim |
+| POST   | `/projects/{project_id}/tasks` | Cria uma tarefa vinculada a um projeto                        | Sim |
 
 ## Autor
 
-Desenvolvido por Bruno Machado, como parte de um portfólio de transição de carreira para desenvolvimento back-end.
+Desenvolvido por Bruno, como parte de um portfólio de transição de carreira para desenvolvimento back-end.

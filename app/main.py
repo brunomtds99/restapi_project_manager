@@ -3,7 +3,7 @@ import os
 
 from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy.orm import Session
-from app.schemas import UserCreate, UserResponse, LoginRequest, TokenResponse, ProjectResponse, ProjectCreate, ProjectListResponse, TaskCreate, TaskResponse
+from app.schemas import UserCreate, UserResponse, LoginRequest, TokenResponse, ProjectResponse, ProjectCreate, ProjectListResponse, TaskCreate, TaskResponse, UserUpdate
 from app.models import User, UserType, Project, StatusEnum, Task
 from app.database import get_db
 import bcrypt
@@ -80,6 +80,57 @@ def create_user(user: UserCreate, db: Session = Depends(get_db)):
     db.refresh(new_user)
     return new_user
 
+@app.get('/users', response_model=list[UserResponse])
+def show_all_users(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+
+    all_users = db.query(User).all()
+
+    return all_users
+
+@app.get('/users/{user_id}', response_model=UserResponse)
+def show_user(user_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+
+    find_user = db.query(User).filter(User.id == user_id).first()
+
+    if not find_user:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado!")
+
+    return find_user
+
+@app.put('/users/{user_id}', response_model=UserResponse)
+def edit_user(user_id:int, updates: UserUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.profile_type != UserType.ADMIN and user.id != user_id:
+        raise HTTPException(status_code=403, detail="Você não tem permissão para alterar este usuário")
+    else:
+        find_user = db.query(User).filter(User.id == user_id).first()
+        if not find_user:
+            raise HTTPException(status_code=404, detail="Usuário não encontrado")
+        else:
+            update_dict = updates.model_dump(exclude_unset=True)
+            for field, value in update_dict.items():
+                setattr(find_user, field, value)
+            db.commit()
+            db.refresh(find_user)
+            return find_user
+
+@app.delete('/users/{user_id}', status_code=204)
+def delete_user(user_id:int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.profile_type != UserType.ADMIN and user.id != user_id:
+        raise HTTPException(status_code=403, detail="Você não tem permissão para excluir usuários")
+
+    user_to_delete = db.query(User).filter(User.id == user_id).first()
+
+    if not user_to_delete:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado!")
+
+    if user_to_delete.owned_projects != []:
+        raise HTTPException(status_code=409, detail="O usuário é dono de um ou mais projetos, impossível deletar.")
+    else:
+        user_to_delete.teams = []
+        user_to_delete.assigned_tasks = []
+        db.delete(user_to_delete)
+        db.commit()
+
 @app.post('/projects', response_model=ProjectResponse)
 def create_project(project: ProjectCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     new_project = Project(**project.model_dump(exclude={'team_ids'}), owner_id = user.id, status = StatusEnum.ONGOING)
@@ -130,3 +181,4 @@ def create_task(project_id: int, task: TaskCreate, user: User = Depends(get_curr
                 db.commit()
                 db.refresh(new_task)
                 return new_task
+

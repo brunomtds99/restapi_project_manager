@@ -1,7 +1,10 @@
 from pydantic import BaseModel
 from app.models import UserType, StatusEnum
 from datetime import datetime
+from typing import Optional
 
+
+# -------------- AUTENTICAÇÃO --------------
 
 class LoginRequest(BaseModel):
     username: str
@@ -10,6 +13,9 @@ class LoginRequest(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str
+
+
+# -------------- USUÁRIO --------------
 
 class UserCreate(BaseModel):
     name: str
@@ -28,6 +34,15 @@ class UserResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+class UserUpdate(BaseModel):
+    name: Optional[str] = None
+    username: Optional[str] = None
+    email: Optional[str] = None
+    position: Optional[str] = None
+
+
+# -------------- PROJETO --------------
 
 class ProjectCreate(BaseModel):
     name: str
@@ -50,6 +65,9 @@ class ProjectListResponse(BaseModel):
     owned_projects: list[ProjectResponse]
     assigned_projects: list[ProjectResponse]
     all_projects: list[ProjectResponse]
+
+
+# -------------- TASK --------------
 
 class TaskCreate(BaseModel):
     name: str
