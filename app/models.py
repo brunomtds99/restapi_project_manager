@@ -56,7 +56,7 @@ class Project(Base):
 
     owner = relationship('User', back_populates='owned_projects')
     team = relationship('User', secondary=project_users, back_populates='teams')
-    tasks = relationship('Task', back_populates='project')
+    tasks = relationship('Task', back_populates='project', cascade='all, delete-orphan')
 
 class Task(Base):
     __tablename__ = 'tasks'

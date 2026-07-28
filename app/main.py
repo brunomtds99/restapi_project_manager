@@ -181,6 +181,19 @@ def edit_project(project_id: int, updates: ProjectUpdate, user: User = Depends(g
     db.refresh(project)
     return project
 
+@app.delete('/projects/{project_id}', status_code=204)
+def delete_project(project_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project_to_del = db.query(Project).filter(Project.id == project_id).first()
+
+    if not project_to_del:
+        raise HTTPException(status_code=404, detail="O projeto buscado não foi encontrado!")
+
+    if user != project_to_del.owner:
+        raise HTTPException(status_code=403, detail="Você não tem permissão para excluir este projeto!")
+
+    db.delete(project_to_del)
+    db.commit()
+
 
 @app.post('/projects/{project_id}/tasks',response_model=TaskResponse)
 def create_task(project_id: int, task: TaskCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -205,4 +218,3 @@ def create_task(project_id: int, task: TaskCreate, user: User = Depends(get_curr
                 db.commit()
                 db.refresh(new_task)
                 return new_task
-
