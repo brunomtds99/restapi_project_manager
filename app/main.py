@@ -15,6 +15,8 @@ from app.schemas import (
     TaskResponse, 
     UserUpdate, 
     ProjectUpdate,
+    TaskUpdate,
+    TaskUpdateStatus
 )
 from app.models import User, UserType, Project, StatusEnum, Task
 from app.database import get_db
@@ -82,6 +84,8 @@ def login(user: LoginRequest, db: Session = Depends(get_db)):
         else:
             raise HTTPException(status_code=401, detail='Credenciais Inválidas')
 
+# -------------- USUÁRIOS --------------
+
 @app.post('/users', response_model=UserResponse)
 def create_user(user: UserCreate, db: Session = Depends(get_db)):
     new_user = User(**user.model_dump(), profile_type = UserType.COMMON)
@@ -108,8 +112,8 @@ def show_user(user_id: int, user: User = Depends(get_current_user), db: Session 
 
     return find_user
 
-@app.put('/users/{user_id}', response_model=UserResponse)
-def edit_user(user_id:int, updates: UserUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+@app.patch('/users/{user_id}', response_model=UserResponse)
+def update_user(user_id:int, updates: UserUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if user.profile_type != UserType.ADMIN and user.id != user_id:
         raise HTTPException(status_code=403, detail="Você não tem permissão para alterar este usuário")
     find_user = db.query(User).filter(User.id == user_id).first()
@@ -140,6 +144,8 @@ def delete_user(user_id:int, user: User = Depends(get_current_user), db: Session
         db.delete(user_to_delete)
         db.commit()
 
+# -------------- PROJETOS --------------
+
 @app.post('/projects', response_model=ProjectResponse)
 def create_project(project: ProjectCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     new_project = Project(**project.model_dump(exclude={'team_ids'}), owner_id = user.id, status = StatusEnum.ONGOING)
@@ -167,8 +173,8 @@ def read_all_projects(user: User = Depends(get_current_user), db: Session = Depe
         "all_projects": all_projects,
     }
 
-@app.put('/projects/{project_id}', response_model=ProjectResponse)
-def edit_project(project_id: int, updates: ProjectUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+@app.patch('/projects/{project_id}', response_model=ProjectResponse)
+def update_project(project_id: int, updates: ProjectUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail='Projeto não encontrado. Verifique o id')
@@ -194,6 +200,7 @@ def delete_project(project_id: int, user: User = Depends(get_current_user), db: 
     db.delete(project_to_del)
     db.commit()
 
+# -------------- TASKS --------------
 
 @app.post('/projects/{project_id}/tasks',response_model=TaskResponse)
 def create_task(project_id: int, task: TaskCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -201,20 +208,94 @@ def create_task(project_id: int, task: TaskCreate, user: User = Depends(get_curr
 
     if not project:
         raise HTTPException(status_code=404, detail="o id do projeto não existe, verifique e tente novamente")
+
+    if user != project.owner:
+        raise HTTPException(status_code=403, detail="Você não tem permissão para criar tasks nesse projeto")
+
+    assignees = db.query(User).filter(User.id.in_(task.assignees_id)).all()
+
+    all_in_project = all(assignee in project.team for assignee in assignees)
+
+    if not all_in_project:
+        raise HTTPException(status_code=400, detail='Algum usuário não pertence à equipe do projeto')
     else:
-        if user != project.owner:
-            raise HTTPException(status_code=403, detail="Você não tem permissão para criar tasks nesse projeto")
-        else:
-            assignees = db.query(User).filter(User.id.in_(task.assignees_id)).all()
+        new_task = Task(**task.model_dump(exclude={'assignees_id'}), status = StatusEnum.ONGOING, project_id = project_id)
+        new_task.assignees = assignees
+        db.add(new_task)
+        db.commit()
+        db.refresh(new_task)
+        return new_task
 
-            all_in_project = all(assignee in project.team for assignee in assignees)
+@app.get('/projects/{project_id}/tasks',response_model=list[TaskResponse])
+def get_project_task(project_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == project_id).first()
 
-            if not all_in_project:
-                raise HTTPException(status_code=400, detail='Algum usuário não pertence à equipe do projeto')
-            else:
-                new_task = Task(**task.model_dump(exclude={'assignees_id'}), status = StatusEnum.ONGOING, project_id = project_id)
-                new_task.assignees = assignees
-                db.add(new_task)
-                db.commit()
-                db.refresh(new_task)
-                return new_task
+    if not project:
+        raise HTTPException(status_code=404, detail="o id do projeto não existe, verifique e tente novamente")
+
+    if user not in project.team and user != project.owner:
+        raise HTTPException(status_code=403, detail="Você não é parte do time deste projeto")
+
+    return project.tasks
+
+@app.get('/me/tasks', response_model=list[TaskResponse])
+def get_my_tasks(user: User = Depends(get_current_user)):
+    return user.assigned_tasks
+
+@app.patch('/projects/{project_id}/tasks/{task_id}', response_model=TaskResponse)
+def update_task(project_id: int, task_id: int, updates: TaskUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404,detail='O projeto que você informou não foi encontrasdo')
+
+    task = db.query(Task).filter(Task.id == task_id, Task.project_id == project_id).first()
+
+    if not task:
+        raise HTTPException(status_code=404,detail='A task que você procura não foi encontrada ou não pertence ao projeto informado')
+
+    if user != project.owner:
+        raise HTTPException(status_code=403, detail='Você não tem permissão para fazer alteração nessa task. Contate o dono do projeto')
+
+    update_dict = updates.model_dump(exclude_unset=True)
+    for field, value in update_dict.items():
+        setattr(task, field, value)
+    db.commit()
+    db.refresh(task)
+    return task
+
+@app.patch('/projects/{project_id}/tasks/{task_id}/status', response_model=TaskResponse)
+def update_task_status(project_id: int, task_id: int, updates: TaskUpdateStatus, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404,detail='O projeto que você informou não foi encontrasdo')
+
+    task = db.query(Task).filter(Task.id == task_id, Task.project_id == project_id).first()
+
+    if not task:
+        raise HTTPException(status_code=404,detail='A task que você procura não foi encontrada ou não pertence ao projeto informado')
+
+    if user not in task.assignees:
+        raise HTTPException(status_code=403, detail='Você não faz parte dos responsáveis por essa task')
+
+    task.status = updates.status
+    db.commit()
+    db.refresh(task)
+    return task
+
+@app.delete('/projects/{project_id}/tasks/{task_id}', status_code=204)
+def delete_task(project_id: int, task_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404,detail='O projeto que você informou não foi encontrasdo')
+
+    task_to_delete = db.query(Task).filter(Task.id == task_id, Task.project_id == project_id).first()
+
+    if not task_to_delete:
+        raise HTTPException(status_code=404,detail='A task que você procura não foi encontrada ou não pertence ao projeto informado')
+
+    if user != project.owner:
+        raise HTTPException(status_code=403, detail='Você não tem permissão para excluir essa task. Contate o dono do projeto')
+
+    db.delete(task_to_delete)
+    db.commit()

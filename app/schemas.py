@@ -91,3 +91,11 @@ class TaskResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+class TaskUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    deadline: Optional[datetime] = None
+
+class TaskUpdateStatus(BaseModel):
+    status: StatusEnum
